@@ -1,0 +1,59 @@
+name: Build debug APK
+
+# winlator-studio fork: upstream winlator has no CI, this workflow is
+# fork-only. Builds the debug APK from the `app` submodule
+# (brunodev85/winlator-app) — the Android app lives there, not in the
+# repo root. No local Gradle builds; GitHub Actions only.
+#
+# Toolchain versions are pinned to what the submodule repo declares:
+# AGP 8.4.2, Gradle 8.14.5 (wrapper), compileSdk 35, JDK 17,
+# ndkVersion 24.0.8215888, cmake 3.22.1.
+
+on:
+  push:
+    branches: [studio-preset, main]
+  pull_request:
+    branches: [studio-preset, main]
+  workflow_dispatch:
+
+jobs:
+  build-debug:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with submodules)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+          fetch-depth: 1
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install SDK packages
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "ndk;24.0.8215888" \
+            "cmake;3.22.1" \
+            "platform-tools"
+
+      - name: Build debug APK
+        working-directory: app
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --stacktrace
+
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: winlator-studio-debug
+          path: app/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
